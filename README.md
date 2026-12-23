@@ -18,3 +18,20 @@ GitHub Actions 免费 macOS runner 自动编译（`.github/workflows/build.yml`�
 ## 许可
 
 GPL-3.0。测速核心 © XIU2/CloudflareSpeedTest，同为 GPL-3.0。
+
+## 候选 IP 库（可多选）
+
+界面里可勾选多个候选库合并去重后本地实测；第三方列表的地区/运营商/排名可能失效，只作候选池。
+
+| 来源 | 上游 |
+|---|---|
+| Cloudflare 官方网段（内置，默认） | cloudflare.com/ips-v4 |
+| IPDB 最佳 CF | ymyuuu/IPDB |
+| SVIP-S 高速优选（陕西移动环境） | svip-s/cloudflare_ip |
+| LancelotRar 电信前100 | LancelotRar/best-cf-ips |
+| CleanIP 三网聚合 | cleanip.io |
+| Hubbylei 精选 | hubbylei/bestcf |
+| 阿杭优选 | ahang39/router |
+| CFnew ProxyIP 实测库（量大自动抽样） | byJoey/cfnew-ipdb |
+
+未收录 CMliu 中转总包与 OTC/丹峰 TG 频道：未核到可直接拉取的公开原始列表地址，不凑数。
