@@ -383,6 +383,7 @@ struct ContentView: View {
             }
             .padding(22)
         }
+        .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 860, minHeight: 720)
         .overlay(alignment: .bottom) {
             if !toast.isEmpty {
@@ -420,10 +421,17 @@ struct ContentView: View {
                 }
                 .padding(15).frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
                 .background(Color(nsColor: .controlBackgroundColor),
-                            in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14)
-                    .stroke(selected == p.id ? Color.orange : Color.secondary.opacity(0.25),
+                            in: RoundedRectangle(cornerRadius: 16))
+                .shadow(color: .black.opacity(0.06), radius: 8, y: 2)
+                .overlay(RoundedRectangle(cornerRadius: 16)
+                    .stroke(selected == p.id ? Color.orange : Color.secondary.opacity(0.18),
                             lineWidth: selected == p.id ? 2.5 : 1))
+                .overlay(alignment: .topTrailing) {
+                    if selected == p.id {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.orange).padding(10)
+                    }
+                }
                 .onTapGesture {
                     if !runner.running { selected = p.id; params = p.params }
                 }
@@ -457,6 +465,7 @@ struct ContentView: View {
         }
         .padding(14)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.05), radius: 7, y: 2)
     }
 
     private var advancedParams: some View {
@@ -484,6 +493,7 @@ struct ContentView: View {
         }
         .padding(14)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.05), radius: 7, y: 2)
     }
 
     private var proxyBar: some View {
@@ -538,6 +548,7 @@ struct ContentView: View {
         }
         .padding(15)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .shadow(color: .black.opacity(0.05), radius: 7, y: 2)
     }
 
     private var proxyWarnBox: some View {
@@ -587,6 +598,7 @@ struct ContentView: View {
         }
         .padding(16)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .shadow(color: .black.opacity(0.05), radius: 7, y: 2)
     }
 
     private var historyBox: some View {
@@ -621,6 +633,7 @@ struct ContentView: View {
         }
         .padding(16)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .shadow(color: .black.opacity(0.05), radius: 7, y: 2)
     }
 
     private func presetName(_ id: String) -> String {
