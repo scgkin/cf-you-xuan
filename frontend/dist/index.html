@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CF优选</title>
+<style>
+:root{--orange:#f6821f;--orange2:#e85c05;--bg:#f6f7f9;--card:#fff;--text:#1a1d21;--muted:#6b7280;--border:#e5e7eb;--green:#16a34a}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1e2126;--text:#f3f4f6;--muted:#9ca3af;--border:#2e3238}}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:980px;margin:0 auto;padding:22px}
+h1{font-size:26px;margin:0}h1 span{color:var(--orange)}
+.sub{color:var(--muted);margin:6px 0 18px;font-size:13px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.preset{border:2px solid var(--border);border-radius:12px;padding:12px;cursor:pointer}
+.preset.sel{border-color:var(--orange)}
+.preset b{font-size:16px}.preset.sel b::after{content:" ✓";color:var(--orange)}
+.preset p{color:var(--muted);font-size:12px;margin:6px 0 0;line-height:1.5}
+.libs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 16px;font-size:13px}
+.libs label{display:flex;gap:8px;align-items:baseline;cursor:pointer;padding:4px 0}
+.libs small{color:var(--muted)}
+details{margin-top:10px}summary{cursor:pointer;color:var(--muted);font-size:13px}
+.params{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.params label{font-size:12px;color:var(--muted);display:block}
+.params input{width:100%;margin-top:4px;padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text)}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+button{border:0;border-radius:10px;padding:11px 22px;font-size:15px;cursor:pointer}
+#start{background:linear-gradient(90deg,var(--orange),var(--orange2));color:#fff;font-weight:700}
+#start:disabled{opacity:.45;cursor:not-allowed}
+.ghost{background:var(--card);border:1px solid var(--border);color:var(--text);padding:8px 14px;font-size:13px}
+.bar{height:8px;background:var(--border);border-radius:99px;overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--orange),var(--orange2));transition:width .4s}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px;text-align:left;border-bottom:1px solid var(--border)}
+th{cursor:pointer;color:var(--muted);font-weight:600}
+td.ip{font-family:ui-monospace,Menlo,Consolas,monospace}
+tr.first td{background:rgba(246,130,31,.09)}
+.speed{color:var(--green);font-weight:700}
+.warn{background:#fef3c7;color:#92400e;border-radius:10px;padding:10px 14px;font-size:13px;display:none;margin-bottom:14px}
+@media (prefers-color-scheme:dark){.warn{background:#3a2f10;color:#fcd34d}}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 20px;line-height:1.7}
+.hist{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>CF<span>优选</span></h1>
+<p class="sub">在本机网络实测 Cloudflare IP，任何地区、任何运营商都能用。测速前请关掉代理。</p>
+<div class="warn" id="proxyWarn">结果延迟异常低，疑似走了代理，本次结果不可信。关掉代理后重测。</div>
+<div class="card"><div class="presets" id="presets"></div>
+<details><summary>高级参数（选档位自动填入，可改）</summary><div class="params" id="params"></div></details></div>
+<div class="card"><b>候选 IP 库（可多选，合并去重后本机实测）</b>
+<div class="libs" id="libs" style="margin-top:10px"></div></div>
+<div class="card">
+<div class="row"><label><input type="checkbox" id="confirm"> 已关代理</label>
+<button id="start" disabled>开始优选</button>
+<button class="ghost" id="cancel" style="display:none">取消</button>
+<span id="msg" style="color:var(--muted);font-size:13px"></span></div>
+<div class="bar"><i id="prog"></i></div>
+<div class="row" id="actions" style="display:none">
+<button class="ghost" data-copy="5">复制前5</button>
+<button class="ghost" data-copy="10">复制前10</button>
+<button class="ghost" data-copy="0">复制全部</button>
+<button class="ghost" id="expTxt">导出 TXT</button>
+<button class="ghost" id="expCsv">导出 CSV</button>
+</div>
+<table id="tbl" style="display:none;margin-top:12px"><thead><tr>
+<th data-k="ip">IP</th><th data-k="latency">延迟 ms</th><th data-k="loss">丢包</th>
+<th data-k="speed">速度 MB/s</th><th data-k="colo">地区</th></tr></thead><tbody></tbody></table>
+</div>
+<div class="card"><b>本机历史</b> <button class="ghost" id="clearHist" style="float:right">清空</button>
+<div class="hist" id="hist" style="margin-top:8px"></div></div>
+<footer>测速核心源仓库：github.com/XIU2/CloudflareSpeedTest v2.3.5（GPL-3.0），官方二进制未修改内置，本 App 只是图形壳子<br>
+构建方式借鉴 sinspired/CloudflareBestIP 的三端发布工作流 · 第三方 IP 库只作候选池，以本机实测为准</footer>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+let presets=[],preset=null,results=[],sortKey="speed",sortAsc=false,timer=null;
+const paramDefs=[["concurrency","并发"],["tries","探测次数"],["latencyMax","延迟上限 ms"],["latencyMin","延迟下限 ms"],["lossMax","丢包上限"],["speedMin","速度下限 MB/s"],["count","下载测速个数"],["duration","下载时长 秒"]];
+function api(){return window.go.main.App}
+async function init(){
+  presets=await api().Presets();
+  $("#presets").innerHTML=presets.map(p=>`<div class="preset" data-id="${p.id}"><b>${p.name}</b><p>${p.desc}</p></div>`).join("");
+  document.querySelectorAll(".preset").forEach(el=>el.onclick=()=>selectPreset(el.dataset.id));
+  $("#params").innerHTML=paramDefs.map(([k,n])=>`<div><label>${n}</label><input id="p_${k}" type="number" step="any"></div>`).join("");
+  const libs=await api().Libraries();
+  const saved=JSON.parse(localStorage.getItem("libs")||'["official"]');
+  $("#libs").innerHTML=libs.map(l=>`<label><input type="checkbox" value="${l.id}" ${saved.includes(l.id)?"checked":""}> ${l.name} <small>${l.note}</small></label>`).join("");
+  document.querySelectorAll("#libs input").forEach(c=>c.onchange=()=>{
+    localStorage.setItem("libs",JSON.stringify([...document.querySelectorAll("#libs input:checked")].map(x=>x.value)))});
+  selectPreset("strict");
+  loadHistory();
+}
+function selectPreset(id){
+  preset=presets.find(p=>p.id===id);
+  document.querySelectorAll(".preset").forEach(el=>el.classList.toggle("sel",el.dataset.id===id));
+  paramDefs.forEach(([k])=>$("#p_"+k).value=preset.params[k]);
+}
+function readParams(){const o={};paramDefs.forEach(([k])=>o[k]=parseFloat($("#p_"+k).value)||0);
+  ["concurrency","tries","latencyMax","latencyMin","count","duration"].forEach(k=>o[k]=Math.round(o[k]));return o}
+$("#confirm").onchange=e=>$("#start").disabled=!e.target.checked;
+$("#start").onclick=async()=>{
+  $("#start").disabled=true;$("#cancel").style.display="";$("#proxyWarn").style.display="none";
+  $("#msg").textContent="正在准备候选 IP…";
+  const libs=[...document.querySelectorAll("#libs input:checked")].map(x=>x.value);
+  try{const note=await api().Start(preset.id,readParams(),libs);$("#msg").textContent=note;}
+  catch(e){$("#msg").textContent="启动失败："+e;$("#start").disabled=false;$("#cancel").style.display="none";return}
+  timer=setInterval(poll,700);
+};
+$("#cancel").onclick=()=>api().Cancel();
+async function poll(){
+  const s=await api().State();
+  $("#msg").textContent=s.message+(s.total?` ${s.current}/${s.total}`:"")+(s.available?` 可用 ${s.available}`:"")+` · ${s.elapsed}s`;
+  $("#prog").style.width=s.total?Math.min(100,s.current/s.total*100)+"%":"0";
+  if(!s.running){
+    clearInterval(timer);$("#cancel").style.display="none";$("#start").disabled=!$("#confirm").checked;
+    results=s.results||[];render();
+    $("#proxyWarn").style.display=s.proxyWarn?"block":"none";
+    loadHistory();
+  }
+}
+function render(){
+  const rows=[...results].sort((a,b)=>sortAsc?a[sortKey]-b[sortKey]:b[sortKey]-a[sortKey]);
+  $("#tbl").style.display=rows.length?"":"none";
+  $("#actions").style.display=rows.length?"flex":"none";
+  document.querySelector("#tbl tbody").innerHTML=rows.map((r,i)=>
+    `<tr class="${i===0?"first":""}"><td class="ip">${r.ip}</td><td>${r.latency.toFixed(1)}</td><td>${(r.loss*100).toFixed(0)}%</td><td class="speed">${r.speed.toFixed(2)}</td><td>${r.colo}</td></tr>`).join("");
+}
+document.querySelectorAll("th").forEach(th=>th.onclick=()=>{
+  if(sortKey===th.dataset.k)sortAsc=!sortAsc;else{sortKey=th.dataset.k;sortAsc=sortKey!=="speed"}render()});
+function lines(n){const rows=[...results].sort((a,b)=>b.speed-a.speed);
+  return (n?rows.slice(0,n):rows).map(r=>`${r.ip}:443#${r.colo}-${r.speed.toFixed(2)}MB/s`).join("\n")}
+document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{
+  await navigator.clipboard.writeText(lines(+b.dataset.copy));$("#msg").textContent="已复制";});
+$("#expTxt").onclick=()=>api().SaveText("cf优选结果.txt",lines(0));
+$("#expCsv").onclick=()=>api().SaveText("cf优选结果.csv",
+  "IP,延迟ms,丢包,速度MB/s,地区\n"+results.map(r=>[r.ip,r.latency,r.loss,r.speed,r.colo].join(",")).join("\n"));
+async function loadHistory(){
+  const h=await api().History();
+  $("#hist").innerHTML=h.length?h.slice(0,10).map(e=>{
+    const d=new Date(e.time*1000).toLocaleString("zh-CN");
+    const best=e.results[0]?`${e.results[0].ip} ${e.results[0].speed.toFixed(2)}MB/s`:"无结果";
+    return `<div>${d} · ${e.preset} · ${e.results.length} 个达标 · 最快 ${best}</div>`}).join(""):"暂无记录";
+}
+$("#clearHist").onclick=async()=>{await api().ClearHistory();loadHistory()};
+window.addEventListener("DOMContentLoaded",()=>{const t=setInterval(()=>{if(window.go){clearInterval(t);init()}},100)});
+</script>
+</body>
+</html>

@@ -1,8 +1,11 @@
-name: Build Apps
+name: Build and Release
 
+# 构建方式借鉴 sinspired/CloudflareBestIP 的发布工作流：
+# 同组运行不互相取消、各平台独立失败、产物验存在、Release 统一发布。
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -14,41 +17,100 @@ concurrency:
 
 jobs:
   macos:
+    name: macOS desktop (arm64)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Fetch official cfst core (XIU2/CloudflareSpeedTest v2.3.5)
+        run: |
+          curl -fL -o /tmp/cfst.zip https://github.com/XIU2/CloudflareSpeedTest/releases/download/v2.3.5/cfst_darwin_arm64.zip
+          echo "0623f6d24c939e3d3716f556f4d39c7b8781cf6600ee838a1b64e6b2fe4609dc  /tmp/cfst.zip" | shasum -a 256 -c -
+          unzip -o /tmp/cfst.zip -d /tmp/cfst-pkg
+          cp /tmp/cfst-pkg/cfst assets/cfst.bin
+          test -s assets/cfst.bin
       - name: Build CF优选.app
-        run: bash build.sh
+        run: |
+          go mod tidy
+          CGO_ENABLED=1 go build -tags "desktop,production" -trimpath -ldflags "-s -w" -o CFYouXuan .
+          mkdir -p "dist/CF优选.app/Contents/MacOS" "dist/CF优选.app/Contents/Resources"
+          cp CFYouXuan "dist/CF优选.app/Contents/MacOS/CFYouXuan"
+          cp AppIcon.icns "dist/CF优选.app/Contents/Resources/AppIcon.icns" || true
+          cat > "dist/CF优选.app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleName</key><string>CF优选</string>
+          <key>CFBundleDisplayName</key><string>CF优选</string>
+          <key>CFBundleExecutable</key><string>CFYouXuan</string>
+          <key>CFBundleIdentifier</key><string>com.scgkin.cfyouxuan</string>
+          <key>CFBundleIconFile</key><string>AppIcon</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>LSMinimumSystemVersion</key><string>11.0</string>
+          <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          codesign --force --deep --sign - "dist/CF优选.app"
+          cd dist && zip -r "CF优选-Mac版.zip" "CF优选.app" && test -s "CF优选-Mac版.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: CFYouXuan-macOS-arm64
-          path: dist/CF优选-Mac原生版.zip
+          path: dist/CF优选-Mac版.zip
           if-no-files-found: error
+          retention-days: 7
 
   windows:
+    name: Windows desktop (amd64)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build CF优选 Windows
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Fetch official cfst core (XIU2/CloudflareSpeedTest v2.3.5)
         shell: pwsh
-        run: ./build-windows.ps1
+        run: |
+          Invoke-WebRequest -Uri https://github.com/XIU2/CloudflareSpeedTest/releases/download/v2.3.5/cfst_windows_amd64.zip -OutFile cfst.zip
+          $hash = (Get-FileHash cfst.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "67d06a0c68b7fd6998d5e6abea1dbf850cac2c19c5d8c5980aa32fc7aba1ff5f") { throw "cfst zip SHA256 mismatch: $hash" }
+          Expand-Archive cfst.zip -DestinationPath cfst-pkg -Force
+          Copy-Item cfst-pkg/cfst.exe assets/cfst.bin
+          if ((Get-Item assets/cfst.bin).Length -eq 0) { throw "cfst.bin empty" }
+      - name: Build CF优选.exe
+        shell: pwsh
+        run: |
+          go mod tidy
+          $env:CGO_ENABLED = "1"
+          go build -tags "desktop,production" -trimpath -ldflags "-s -w -H windowsgui" -o "CF优选.exe" .
+          if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+          New-Item -ItemType Directory -Force dist-win | Out-Null
+          Compress-Archive -Path "CF优选.exe" -DestinationPath "dist-win/CF优选-Windows版.zip" -Force
+          if ((Get-Item "dist-win/CF优选-Windows版.zip").Length -eq 0) { throw "zip empty" }
       - uses: actions/upload-artifact@v4
         with:
           name: CFYouXuan-Windows-x64
           path: dist-win/CF优选-Windows版.zip
           if-no-files-found: error
+          retention-days: 7
 
   android:
+    name: Android (arm64)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+          cache: true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
       - name: Build CF优选 APK
         run: bash build-android.sh
       - uses: actions/upload-artifact@v4
@@ -56,10 +118,11 @@ jobs:
           name: CFYouXuan-Android-arm64
           path: dist-android/CF优选-Android版.apk
           if-no-files-found: error
+          retention-days: 7
 
   release:
     needs: [macos, windows, android]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -71,13 +134,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -lh release-assets
-          for f in "release-assets/CF优选-Mac原生版.zip" "release-assets/CF优选-Windows版.zip" "release-assets/CF优选-Android版.apk"; do
+          for f in "release-assets/CF优选-Mac版.zip" "release-assets/CF优选-Windows版.zip" "release-assets/CF优选-Android版.apk"; do
             test -s "$f" || { echo "产物缺失或为空: $f"; exit 1; }
           done
           gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create latest --repo "$GITHUB_REPOSITORY" --title "CF优选（Mac / Windows / Android）" \
-              --notes "测速核心源仓库：https://github.com/XIU2/CloudflareSpeedTest（GPL-3.0），本仓库只是图形壳子。GitHub Actions 免费 runner 自动编译。Mac 首次打开右键放行一次；Windows 首次点更多信息→仍要运行；Android 为调试签名侧载 APK。"
+              --notes "测速核心源仓库：https://github.com/XIU2/CloudflareSpeedTest（GPL-3.0），官方二进制未修改内置，本仓库是图形壳子。构建方式借鉴 sinspired/CloudflareBestIP 的三端发布工作流。Mac 首次打开右键放行一次；Windows 首次点更多信息→仍要运行；Android 为调试签名侧载 APK。"
           gh release upload latest --repo "$GITHUB_REPOSITORY" \
-            "release-assets/CF优选-Mac原生版.zip" \
+            "release-assets/CF优选-Mac版.zip" \
             "release-assets/CF优选-Windows版.zip" \
             "release-assets/CF优选-Android版.apk" --clobber
