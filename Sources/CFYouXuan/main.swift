@@ -38,6 +38,33 @@ let presets: [Preset] = [
            params: Params(concurrency: 500, tries: 10, latencyMax: 150, lossMax: 0, speedMin: 3, count: 30, duration: 15)),
 ]
 
+struct IPSource: Identifiable {
+    let id: String
+    let name: String
+    let desc: String
+    let url: String? // nil = 内置官方网段
+}
+
+// 候选 IP 库：第三方列表只作候选池，排名/地区标注不作数，最终以本地实测为准。
+let ipSources: [IPSource] = [
+    IPSource(id: "official", name: "Cloudflare 官方网段（内置）",
+             desc: "官方 IPv4 地址段抽样，最稳，默认", url: nil),
+    IPSource(id: "ipdb", name: "IPDB 最佳 CF",
+             desc: "ymyuuu/IPDB · 代理/最佳CF候选", url: "https://raw.githubusercontent.com/ymyuuu/IPDB/main/bestcf.txt"),
+    IPSource(id: "svip", name: "SVIP-S 高速优选",
+             desc: "svip-s/cloudflare_ip · 陕西移动环境测", url: "https://raw.githubusercontent.com/svip-s/cloudflare_ip/main/best_ips.txt"),
+    IPSource(id: "lancelot", name: "LancelotRar 电信前100",
+             desc: "LancelotRar/best-cf-ips · 电信线路扫描", url: "https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top100.txt"),
+    IPSource(id: "cleanip", name: "CleanIP 三网聚合",
+             desc: "cleanip.io · 电信/联通/移动社区候选", url: "https://cleanip.io/api/cf-best-ip?format=txt"),
+    IPSource(id: "hubbylei", name: "Hubbylei 精选",
+             desc: "hubbylei/bestcf · 独立精选清单", url: "https://raw.githubusercontent.com/hubbylei/bestcf/main/bestcf.txt"),
+    IPSource(id: "ahang", name: "阿杭优选",
+             desc: "ahang39/router · 带地区/测速注释", url: "https://raw.githubusercontent.com/ahang39/router/main/all.txt"),
+    IPSource(id: "cfnew", name: "CFnew ProxyIP 实测库",
+             desc: "byJoey/cfnew-ipdb · 官方网段社区实测，量大自动抽样", url: "https://raw.githubusercontent.com/byJoey/cfnew-ipdb/main/all.txt"),
+]
+
 struct ResultRow: Codable, Identifiable {
     var id: String { ip }
     let ip: String
@@ -86,11 +113,86 @@ final class Runner: ObservableObject {
 
     init() { loadHistory() }
 
-    func start(preset: Preset, params: Params) {
+    func start(preset: Preset, params: Params, sources: [IPSource]) {
         guard !running else { return }
         guard let res = Bundle.main.resourcePath else { message = "找不到 App 资源"; return }
-        let cfst = res + "/cfst"
-        let ipFile = res + "/ip.txt"
+        running = true
+        cancelled = false
+        stage = "拉取候选 IP 库"
+        message = "正在拉取所选 IP 库…"
+        Task { @MainActor in
+            let (file, note) = await Self.buildCandidateFile(sources: sources, bundledIP: res + "/ip.txt", dir: dataDir)
+            if cancelled { running = false; message = "已取消"; return }
+            guard let ipFile = file else {
+                running = false
+                message = note
+                return
+            }
+            if !note.isEmpty { message = note }
+            launch(preset: preset, params: params, cfst: res + "/cfst", ipFile: ipFile)
+        }
+    }
+
+    // 拉取所选 IP 库、提取 IPv4、去重；总量超上限时等距抽样。官方网段原样保留 CIDR。
+    nonisolated static func buildCandidateFile(sources: [IPSource], bundledIP: String, dir: URL) async -> (String?, String) {
+        var lines: [String] = []
+        var seen = Set<String>()
+        var notes: [String] = []
+        for src in sources {
+            if src.url == nil {
+                if let text = try? String(contentsOfFile: bundledIP, encoding: .utf8) {
+                    for l in text.components(separatedBy: .newlines) where !l.isEmpty && seen.insert(l).inserted {
+                        lines.append(l)
+                    }
+                }
+                continue
+            }
+            guard let url = URL(string: src.url!) else { continue }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 25
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
+                      let text = String(data: data, encoding: .utf8) else {
+                    notes.append("\(src.name) 拉取失败已跳过")
+                    continue
+                }
+                var added = 0
+                for ip in extractIPv4(text) where seen.insert(ip).inserted {
+                    lines.append(ip); added += 1
+                }
+                notes.append("\(src.name) +\(added)")
+            } catch {
+                notes.append("\(src.name) 拉取失败已跳过")
+            }
+        }
+        if lines.isEmpty { return (nil, "所选 IP 库全部拉取失败，检查网络后重试（测速前关代理，但拉库需要能连外网）") }
+        let cap = 20000
+        if lines.count > cap {
+            let stride = Double(lines.count) / Double(cap)
+            lines = (0..<cap).map { lines[Int(Double($0) * stride)] }
+            notes.append("候选过多已抽样 \(cap)")
+        }
+        let out = dir.appendingPathComponent("candidates.txt")
+        do {
+            try lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        } catch {
+            return (nil, "写候选文件失败：\(error.localizedDescription)")
+        }
+        return (out.path, "候选池：" + notes.joined(separator: " · "))
+    }
+
+    nonisolated static func extractIPv4(_ text: String) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: #"\b(?:\d{1,3}\.){3}\d{1,3}\b"#) else { return [] }
+        let ns = text as NSString
+        return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+            let ip = ns.substring(with: m.range)
+            let ok = ip.components(separatedBy: ".").allSatisfy { (Int($0) ?? 999) <= 255 }
+            return ok ? ip : nil
+        }
+    }
+
+    private func launch(preset: Preset, params: Params, cfst: String, ipFile: String) {
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cfst)
 
         let fmt = DateFormatter(); fmt.dateFormat = "yyyyMMdd-HHmmss"
@@ -124,11 +226,11 @@ final class Runner: ObservableObject {
         do {
             try proc.run()
         } catch {
+            running = false
             message = "启动测速核心失败：\(error.localizedDescription)"
             return
         }
         process = proc
-        cancelled = false
         running = true
         stage = "① 测延迟"
         current = 0; total = 0; available = 0
@@ -145,8 +247,11 @@ final class Runner: ObservableObject {
     }
 
     func cancel() {
-        guard let proc = process, proc.isRunning else { return }
         cancelled = true
+        guard let proc = process, proc.isRunning else {
+            if running { message = "正在取消…" }
+            return
+        }
         proc.terminate()
         let pid = proc.processIdentifier
         DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
@@ -241,6 +346,13 @@ struct ContentView: View {
     @State private var sortKey = "speed"
     @State private var toast = ""
     @State private var params = presets[1].params
+    @AppStorage("selectedSources") private var selectedSourcesRaw = "official"
+
+    var selectedSources: [IPSource] {
+        let ids = Set(selectedSourcesRaw.split(separator: ",").map(String.init))
+        let picked = ipSources.filter { ids.contains($0.id) }
+        return picked.isEmpty ? [ipSources[0]] : picked
+    }
 
     var preset: Preset { presets.first { $0.id == selected } ?? presets[1] }
 
@@ -257,6 +369,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 presetCards
+                sourcePicker
                 advancedParams
                 proxyBar
                 actions
@@ -318,6 +431,34 @@ struct ContentView: View {
         }
     }
 
+    private var sourcePicker: some View {
+        DisclosureGroup("候选 IP 库（可多选，已选 \(selectedSources.count) 个）") {
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(ipSources) { src in
+                    Toggle(isOn: Binding(
+                        get: { selectedSources.contains { $0.id == src.id } },
+                        set: { on in
+                            var ids = Set(selectedSources.map(\.id))
+                            if on { ids.insert(src.id) } else { ids.remove(src.id) }
+                            if ids.isEmpty { ids = ["official"] }
+                            selectedSourcesRaw = ids.sorted().joined(separator: ",")
+                        })) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(src.name)
+                            Text(src.desc).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("第三方列表的测试地区、运营商、排名可能失效，只作候选池；最终以你本地实测为准。拉库需要能连外网，测速前仍要关代理。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.top, 8)
+            .disabled(runner.running)
+        }
+        .padding(14)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+    }
+
     private var advancedParams: some View {
         DisclosureGroup("高级参数（可改，选档位会自动填入）") {
             Grid(alignment: .leading, horizontalSpacing: 26, verticalSpacing: 10) {
@@ -359,7 +500,7 @@ struct ContentView: View {
     private var actions: some View {
         HStack(spacing: 12) {
             Button {
-                runner.start(preset: preset, params: params)
+                runner.start(preset: preset, params: params, sources: selectedSources)
             } label: {
                 Text(proxyOff ? "开始优选" : "勾选上面确认后开始优选")
                     .font(.title3.bold()).frame(maxWidth: .infinity).padding(.vertical, 8)
