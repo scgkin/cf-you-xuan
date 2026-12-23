@@ -39,15 +39,16 @@
       </Border>
 
       <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-        <Button x:Name="StartBtn" Content="勾选上面确认后开始优选" FontSize="17" FontWeight="Bold">
+        <Button x:Name="StartBtn" Content="勾选上面确认后开始优选" FontSize="17" FontWeight="Bold"
+                Padding="28,11" Foreground="White" BorderThickness="0"
+                IsEnabled="False" Click="OnStart">
           <Button.Background>
             <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
               <GradientStop Color="#F6821F" Offset="0"/>
               <GradientStop Color="#E85C05" Offset="1"/>
             </LinearGradientBrush>
           </Button.Background>
-                Padding="28,11" Foreground="White" BorderThickness="0"
-                IsEnabled="False" Click="OnStart"/>
+        </Button>
         <Button x:Name="StopBtn" Content="停止" Margin="12,0,0,0" Padding="22,11"
                 Visibility="Collapsed" Click="OnStop"/>
       </StackPanel>
