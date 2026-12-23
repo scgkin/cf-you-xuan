@@ -102,29 +102,4 @@ func newApp() (*App, error) {
 	store := NewStore(dir)
 	return &App{runner: NewRunner(core, ip, dir, store), store: store, data: dir, ipPath: ip}, nil
 }
- {
-	dir := dataDir()
-	core, ip, err := extractCore(dir)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	store := NewStore(dir)
-	app := &App{runner: NewRunner(core, ip, dir, store), store: store, data: dir, ipPath: ip}
-	err = wails.Run(&options.App{
-		Title:     "CF优选",
-		Width:     1080,
-		Height:    760,
-		MinWidth:  860,
-		MinHeight: 600,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
-		},
-		OnStartup: app.startup,
-		Bind:      []interface{}{app},
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
+ 
