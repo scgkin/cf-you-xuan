@@ -35,3 +35,11 @@ GPL-3.0。测速核心 © XIU2/CloudflareSpeedTest，同为 GPL-3.0。
 | CFnew ProxyIP 实测库（量大自动抽样） | byJoey/cfnew-ipdb |
 
 未收录 CMliu 中转总包与 OTC/丹峰 TG 频道：未核到可直接拉取的公开原始列表地址，不凑数。
+
+## 三端
+
+- **Mac**：SwiftUI 原生窗口，Apple Silicon，macOS 13+，`build.sh`
+- **Windows**：WPF 原生窗口，win-x64 自包含单文件，`build-windows.ps1`
+- **Android**：Kotlin 原生 APK（arm64，Android 8+），`build-android.sh`；测速核心由官方源码 v2.3.5 未修改以 android/arm64 编译，APK 为调试签名侧载版
+
+三端功能一致：三档预置、候选 IP 库多选、高级参数可调、防代理误测、进度、结果排序/复制/导出或分享、历史记录；界面浅深色适配（Windows 为浅色）。
