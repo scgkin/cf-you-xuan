@@ -17,6 +17,15 @@ GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
 cd ../..
 ls -lh android/app/src/main/jniLibs/arm64-v8a/
 
+echo "==> 准备调试签名 keystore（侧载用）"
+mkdir -p "$HOME/.android"
+if [ ! -f "$HOME/.android/debug.keystore" ]; then
+  keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+    -storepass android -alias androiddebugkey -keypass android \
+    -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Android Debug,O=Android,C=US"
+fi
+
 echo "==> 构建 APK"
 cd android
 gradle assembleRelease --no-daemon
