@@ -1,0 +1,34 @@
+name: Build macOS App
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build CF优选.app
+        run: bash build.sh
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CFYouXuan-macOS-arm64
+          path: dist/CF优选-Mac原生版.zip
+
+      - name: Publish release asset
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || \
+            gh release create latest --title "CF优选 Mac 原生版" \
+              --notes "测速核心源仓库：https://github.com/XIU2/CloudflareSpeedTest（GPL-3.0），本仓库只是 macOS 图形壳子。GitHub Actions 免费 macOS runner 自动编译，Apple Silicon，macOS 13+，首次打开右键放行一次。"
+          gh release upload latest "dist/CF优选-Mac原生版.zip" --clobber
