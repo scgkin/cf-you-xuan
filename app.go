@@ -7,11 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // CF优选：我们自己的图形壳子。测速核心是 XIU2/CloudflareSpeedTest 官方二进制
@@ -93,41 +88,18 @@ func (a *App) Start(presetID string, params Params, libIDs []string) (string, er
 	return note, nil
 }
 
-// SaveText 导出结果到用户选择的文件。
+// SaveText 导出结果。Wails 版由 saveTextImpl 弹保存对话框；Mac 交叉编译版写到下载目录。
 func (a *App) SaveText(filename, content string) (string, error) {
-	path, err := wruntime.SaveFileDialog(a.ctx, wruntime.SaveDialogOptions{
-		DefaultFilename: filename,
-		Title:           "导出结果",
-	})
-	if err != nil || path == "" {
-		return "", err
-	}
-	return path, os.WriteFile(path, []byte(content), 0o644)
+	return saveTextImpl(a, filename, content)
 }
 
-func main() {
+func newApp() (*App, error) {
 	dir := dataDir()
 	core, ip, err := extractCore(dir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return nil, err
 	}
 	store := NewStore(dir)
-	app := &App{runner: NewRunner(core, ip, dir, store), store: store, data: dir, ipPath: ip}
-	err = wails.Run(&options.App{
-		Title:     "CF优选",
-		Width:     1080,
-		Height:    760,
-		MinWidth:  860,
-		MinHeight: 600,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
-		},
-		OnStartup: app.startup,
-		Bind:      []interface{}{app},
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	return &App{runner: NewRunner(core, ip, dir, store), store: store, data: dir, ipPath: ip}, nil
 }
+ 

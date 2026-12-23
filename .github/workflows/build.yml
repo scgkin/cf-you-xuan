@@ -18,7 +18,7 @@ concurrency:
 jobs:
   macos:
     name: macOS desktop (arm64)
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -28,14 +28,14 @@ jobs:
       - name: Fetch official cfst core (XIU2/CloudflareSpeedTest v2.3.5)
         run: |
           curl -fL -o /tmp/cfst.zip https://github.com/XIU2/CloudflareSpeedTest/releases/download/v2.3.5/cfst_darwin_arm64.zip
-          echo "0623f6d24c939e3d3716f556f4d39c7b8781cf6600ee838a1b64e6b2fe4609dc  /tmp/cfst.zip" | shasum -a 256 -c -
+          echo "0623f6d24c939e3d3716f556f4d39c7b8781cf6600ee838a1b64e6b2fe4609dc  /tmp/cfst.zip" | sha256sum -c -
           unzip -o /tmp/cfst.zip -d /tmp/cfst-pkg
           cp /tmp/cfst-pkg/cfst assets/cfst.bin
           test -s assets/cfst.bin
       - name: Build CF优选.app
         run: |
           go mod tidy
-          CGO_ENABLED=1 go build -tags "desktop,production" -trimpath -ldflags "-s -w" -o CFYouXuan .
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -tags "macfallback" -trimpath -ldflags "-s -w" -o CFYouXuan .
           mkdir -p "dist/CF优选.app/Contents/MacOS" "dist/CF优选.app/Contents/Resources"
           cp CFYouXuan "dist/CF优选.app/Contents/MacOS/CFYouXuan"
           cp AppIcon.icns "dist/CF优选.app/Contents/Resources/AppIcon.icns" || true
@@ -53,7 +53,6 @@ jobs:
           <key>NSHighResolutionCapable</key><true/>
           </dict></plist>
           PLIST
-          codesign --force --deep --sign - "dist/CF优选.app"
           cd dist && zip -r "CF优选-Mac版.zip" "CF优选.app" && test -s "CF优选-Mac版.zip"
       - uses: actions/upload-artifact@v4
         with:
