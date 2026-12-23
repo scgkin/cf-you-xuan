@@ -61,7 +61,7 @@ CF优选 Mac 版（Apple Silicon，macOS 13+，原生窗口）
 3. 测速前关掉代理/VPN，勾选确认，选档位，点开始优选。
 4. 测完一键复制前 5/10 个 IP:443，贴到节点里替换 Server。
 
-三档：快速 / 四川电信严选（延迟≤100ms、零丢包、速度≥5MB/s，参数待实测校准）/ 深度。
+三档：快速 / 严选（延迟≤100ms、零丢包、速度≥5MB/s，参数待实测校准）/ 深度。
 结果与历史只存本机 ~/Library/Application Support/CF优选。
 测速核心 XIU2/CloudflareSpeedTest v2.3.5（GPL-3.0），未修改原样内置。
 TXT

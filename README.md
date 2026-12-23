@@ -1,8 +1,11 @@
 # CF优选（Mac 原生版）
 
-[XIU2/CloudflareSpeedTest](https://github.com/XIU2/CloudflareSpeedTest) 的 macOS 原生图形壳子：双击打开、选档位、点开始，不用碰命令。
+> **源仓库（测速核心）**：[XIU2/CloudflareSpeedTest](https://github.com/XIU2/CloudflareSpeedTest)（GPL-3.0）
+> 本仓库只是它的 macOS 原生图形壳子，测速逻辑全部来自源仓库，未修改、未冒充。
 
-- 三档预置：快速 / 四川电信严选（延迟≤100ms、零丢包、速度≥5MB/s）/ 深度
+双击打开、选档位、点开始，不用碰命令。
+
+- 三档预置：快速 / 严选（延迟≤100ms、零丢包、速度≥5MB/s）/ 深度
 - 实时进度、结果排序、一键复制前 5/10 个 `IP:443#地区-速度`、导出 TXT/CSV、历史记录
 - 测速前强制确认已关代理；结果延迟异常低弹警告（疑似走代理）
 - 测速核心为官方 cfst v2.3.5 arm64 原样内置（构建时下载并校验 SHA256），未修改
