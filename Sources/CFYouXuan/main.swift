@@ -32,7 +32,7 @@ struct Preset: Identifiable {
 let presets: [Preset] = [
     Preset(id: "fast", name: "快速", desc: "先拿到一批可用 IP，日常随手测",
            params: Params(concurrency: 200, tries: 4, latencyMax: 200, lossMax: 0.20, speedMin: 0, count: 10, duration: 8)),
-    Preset(id: "strict", name: "四川电信严选", desc: "延迟≤100ms、零丢包、速度≥5MB/s；参数待实测校准，可能较慢或无结果",
+    Preset(id: "strict", name: "严选", desc: "延迟≤100ms、零丢包、速度≥5MB/s；全国通用，按你本地网络实测，可能较慢或无结果",
            params: Params(concurrency: 500, tries: 10, latencyMax: 100, lossMax: 0, speedMin: 5, count: 20, duration: 10)),
     Preset(id: "deep", name: "深度", desc: "更多候选、更长下载测速，重要节点细筛",
            params: Params(concurrency: 500, tries: 10, latencyMax: 150, lossMax: 0, speedMin: 3, count: 30, duration: 15)),
@@ -86,7 +86,7 @@ final class Runner: ObservableObject {
 
     init() { loadHistory() }
 
-    func start(preset: Preset) {
+    func start(preset: Preset, params: Params) {
         guard !running else { return }
         guard let res = Bundle.main.resourcePath else { message = "找不到 App 资源"; return }
         let cfst = res + "/cfst"
@@ -101,7 +101,7 @@ final class Runner: ObservableObject {
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: cfst)
-        proc.arguments = preset.params.args + ["-f", ipFile, "-o", resultPath]
+        proc.arguments = params.args + ["-f", ipFile, "-o", resultPath]
         proc.currentDirectoryURL = runDir
         var env = ProcessInfo.processInfo.environment
         for k in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] {
@@ -240,6 +240,7 @@ struct ContentView: View {
     @State private var proxyOff = false
     @State private var sortKey = "speed"
     @State private var toast = ""
+    @State private var params = presets[1].params
 
     var preset: Preset { presets.first { $0.id == selected } ?? presets[1] }
 
@@ -256,13 +257,14 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 presetCards
+                advancedParams
                 proxyBar
                 actions
                 if runner.running || !runner.message.isEmpty { statusBox }
                 if runner.proxyWarn { proxyWarnBox }
                 resultsBox
                 historyBox
-                Text("结果只保存在这台 Mac 上 · 测速核心 XIU2/CloudflareSpeedTest v2.3.5（GPL-3.0）")
+                Text("结果只保存在这台 Mac 上 · 测速核心源仓库：github.com/XIU2/CloudflareSpeedTest v2.3.5（GPL-3.0），本 App 只是图形壳子")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
@@ -309,9 +311,38 @@ struct ContentView: View {
                 .overlay(RoundedRectangle(cornerRadius: 14)
                     .stroke(selected == p.id ? Color.orange : Color.secondary.opacity(0.25),
                             lineWidth: selected == p.id ? 2.5 : 1))
-                .onTapGesture { if !runner.running { selected = p.id } }
+                .onTapGesture {
+                    if !runner.running { selected = p.id; params = p.params }
+                }
             }
         }
+    }
+
+    private var advancedParams: some View {
+        DisclosureGroup("高级参数（可改，选档位会自动填入）") {
+            Grid(alignment: .leading, horizontalSpacing: 26, verticalSpacing: 10) {
+                GridRow {
+                    Stepper("并发 \(params.concurrency)", value: $params.concurrency, in: 10...1000, step: 10)
+                    Stepper("延迟探测 \(params.tries) 次", value: $params.tries, in: 1...20)
+                    Stepper("延迟上限 \(params.latencyMax)ms", value: $params.latencyMax, in: 20...1000, step: 10)
+                }
+                GridRow {
+                    Stepper("丢包上限 \(Int(params.lossMax * 100))%",
+                            value: $params.lossMax, in: 0...1, step: 0.05)
+                    Stepper("速度下限 \(String(format: "%.1f", params.speedMin))MB/s",
+                            value: $params.speedMin, in: 0...50, step: 0.5)
+                    Stepper("下载测速 \(params.count) 个", value: $params.count, in: 1...100)
+                }
+                GridRow {
+                    Stepper("单个测速 \(params.duration) 秒", value: $params.duration, in: 1...30)
+                    Button("恢复本档默认") { params = preset.params }
+                }
+            }
+            .padding(.top, 8)
+            .disabled(runner.running)
+        }
+        .padding(14)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var proxyBar: some View {
@@ -328,7 +359,7 @@ struct ContentView: View {
     private var actions: some View {
         HStack(spacing: 12) {
             Button {
-                runner.start(preset: preset)
+                runner.start(preset: preset, params: params)
             } label: {
                 Text(proxyOff ? "开始优选" : "勾选上面确认后开始优选")
                     .font(.title3.bold()).frame(maxWidth: .infinity).padding(.vertical, 8)
